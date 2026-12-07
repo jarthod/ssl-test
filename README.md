@@ -17,7 +17,7 @@ Simply call the `SSLTest.test_url` method and it'll return 3 values:
 Example with good cert:
 
 ```ruby
-valid, error, cert = SSLTest.test_url "https://google.com"
+valid, error, cert = SSLTest.test_url "https://updown.io"
 valid # => true
 error # => nil
 cert # => #<OpenSSL::X509::Certificate...>
@@ -84,6 +84,14 @@ valid, error, cert = SSLTest.test_url "https://sitewithnoOCSPorCRL.com"
 valid # => true
 error # => "Revocation test couldn't be performed: CRL: Missing crlDistributionPoints extension, OCSP: Missing OCSP URI in authorityInfoAccess extension"
 cert # => #<OpenSSL::X509::Certificate...>
+```
+
+Same for a chain containing an ECDSA P-256 CA key (root included), distrusted by Chrome and Edge from March 15, 2027 (warnings are joined with ". "):
+
+```ruby
+valid, error, cert = SSLTest.test_url "https://google.com"
+valid # => true
+error # => "CA certificate \"WE2\" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027"
 ```
 
 ### Testing when you have the client certificate and Certificate Authority Bundle
@@ -200,6 +208,7 @@ But also **revoked certs** like most browsers (not handled by `curl`)
 
 ## Changelog
 
+* 2.2.0 - 2026-12-07: Warn (valid certificate with an error message) when the chain contains an ECDSA P-256 CA key, distrusted by Chrome and Edge from March 15, 2027 (https://blog.google/security/keeping-https-connections-safe-in-chrome/)
 * 2.1.2 - 2026-06-23: Add support for faster `CRL#by_serial` method I just added to OpenSSL (https://github.com/ruby/openssl/pull/1065)
 * 2.1.1 - 2026-06-21: Refactor CRL code to use newer OpenSSL `crl_uris` helper
 * 2.1.0 - 2026-06-20: Check revocation with OCSP first and fall back to CRL (was CRL first since 1.6) because CRLs can be large and checking them is significantly more memory- and CPU-intensive. Set `SSLTest.revocation_order = %i[crl ocsp]` to restore the previous order.

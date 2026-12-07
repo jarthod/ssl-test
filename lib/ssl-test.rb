@@ -11,7 +11,7 @@ module SSLTest
   extend OCSP
   extend CRL
 
-  VERSION = -"2.1.2"
+  VERSION = -"2.2.0"
 
   # Prefix for all cache keys so SSLTest entries coexist cleanly inside a shared
   # cache (e.g. Rails.cache).
@@ -40,9 +40,9 @@ module SSLTest
       begin
         http.start { }
 
-        revoked, message, revocation_date = test_chain_revocation(chain, open_timeout: open_timeout, read_timeout: read_timeout, proxy_host: proxy_host, proxy_port: proxy_port, redirection_limit: redirection_limit)
-        @logger&.info { "SSLTest #{url} finished: revoked=#{revoked} #{message}" }
-        return [!revoked, revocation_message(revoked, revocation_date, message), cert]
+        valid, message = test_chain(chain, open_timeout: open_timeout, read_timeout: read_timeout, proxy_host: proxy_host, proxy_port: proxy_port, redirection_limit: redirection_limit)
+        @logger&.info { "SSLTest #{url} finished: valid=#{valid} #{message}" }
+        return [valid, message, cert]
       rescue OpenSSL::SSL::SSLError => error
         error_message = parse_ssl_error(error, cert, failed_cert_reason, uri:)
         @logger&.info { "SSLTest #{url} finished: #{error_message}" }
@@ -75,8 +75,8 @@ module SSLTest
           @logger&.info { "SSLTest #{cert.subject.to_s} finished: #{error_message}" }
           return [false, error_message, cert]
         else
-          revoked, message, revocation_date = test_chain_revocation(chain, open_timeout: open_timeout, read_timeout: read_timeout, proxy_host: proxy_host, proxy_port: proxy_port, redirection_limit: redirection_limit)
-          return [!revoked, revocation_message(revoked, revocation_date, message), cert]
+          valid, message = test_chain(chain, open_timeout: open_timeout, read_timeout: read_timeout, proxy_host: proxy_host, proxy_port: proxy_port, redirection_limit: redirection_limit)
+          return [valid, message, cert]
         end
       rescue => error
         @logger&.error { "SSLTest #{cert.subject.to_s} failed: #{error.message}" }
@@ -134,14 +134,6 @@ module SSLTest
 
     private
 
-    def revocation_message(revoked, revocation_date, message)
-      if revoked
-        "SSL certificate revoked: #{message} (revocation date: #{revocation_date})"
-      elsif message
-        "Revocation test couldn't be performed: #{message}"
-      end
-    end
-
     def parse_ssl_error(error, cert, failed_cert_reason, uri:)
       message = error.message
       message = "error code %d: %s" % failed_cert_reason if failed_cert_reason
@@ -155,6 +147,22 @@ module SSLTest
       message
     end
 
+
+    # Tests a verified chain: revocation, then warnings that don't invalidate it.
+    # Returns [valid?, error or joined warnings (nil if none)]
+    def test_chain chain, **options
+      revoked, message, revocation_date = test_chain_revocation(chain, **options)
+      return [false, "SSL certificate revoked: #{message} (revocation date: #{revocation_date})"] if revoked
+      warnings = [("Revocation test couldn't be performed: #{message}" if message), p256_ca_warning(chain)].compact
+      [true, (warnings.join(". ") unless warnings.empty?)]
+    end
+
+    # Chrome and Edge distrust chains containing an ECDSA P-256 CA key (root included) from March 15, 2027
+    # https://blog.google/security/keeping-https-connections-safe-in-chrome/
+    def p256_ca_warning chain
+      ca = chain[1..].find { (key = (_1.public_key rescue nil)).is_a?(OpenSSL::PKey::EC) && key.group.curve_name == "prime256v1" }
+      "CA certificate \"#{cert_field_to_hash(ca.subject)['CN']}\" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027" if ca
+    end
 
     # https://docs.ruby-lang.org/en/2.2.0/OpenSSL/OCSP.html
     # https://stackoverflow.com/questions/16244084/how-to-programmatically-check-if-a-certificate-has-been-revoked#answer-16257470

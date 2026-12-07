@@ -170,7 +170,8 @@ describe SSLTest do
       expect(SSLTest).to receive(:test_ocsp_revocation).once.and_return([false, "skip OCSP", nil])
       expect(SSLTest).not_to receive(:follow_crl_redirects)
       valid, error, cert = SSLTest.test("https://github.com")
-      expect(error).to eq ("Revocation test couldn't be performed: OCSP: skip OCSP, CRL: Missing crlDistributionPoints extension")
+      # also covers joining warnings: GitHub's intermediate has a P-256 key
+      expect(error).to eq ("Revocation test couldn't be performed: OCSP: skip OCSP, CRL: Missing crlDistributionPoints extension. CA certificate \"Sectigo Public Server Authentication CA DV E36\" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027")
       expect(valid).to eq(true)
       expect(cert).to be_a OpenSSL::X509::Certificate
     end
@@ -179,7 +180,8 @@ describe SSLTest do
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
       expect(SSLTest).to receive(:follow_crl_redirects).once.and_call_original
       valid, error, cert = SSLTest.test("https://google.com")
-      expect(error).to be_nil
+      # Valid, with a warning as Google's intermediate (WE2) has a P-256 key
+      expect(error).to match(/\ACA certificate "WE\d" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027\z/)
       expect(valid).to eq(true)
       expect(cert).to be_a OpenSSL::X509::Certificate
       # make sure both were used
