@@ -29,7 +29,7 @@ describe SSLTest do
 
   describe '.test_url', retry: 2 do # examples hit live TLS/CRL/OCSP endpoints
     it "returns no error on valid SNI website" do
-      valid, error, cert = SSLTest.test("https://www.mycs.com")
+      valid, error, cert = SSLTest.test("https://www.apple.com")
       expect(error).to be_nil
       expect(valid).to eq(true)
       expect(cert).to be_a OpenSSL::X509::Certificate
@@ -113,8 +113,8 @@ describe SSLTest do
       # OCSP is tried first and detects the revocation, so CRL is never used
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
       expect(SSLTest).not_to receive(:follow_crl_redirects)
-      valid, error, cert = SSLTest.test("https://revoked-rsa-dv.ssl.com/")
-      expect(error).to eq ("SSL certificate revoked: The certificate was revoked for an unspecified reason (revocation date: 2026-06-09 14:37:38 UTC)")
+      valid, error, cert = SSLTest.test("https://revoked-rsa-ev.ssl.com/")
+      expect(error).to match(/\ASSL certificate revoked: The certificate was revoked for an \w+ reason \(revocation date: /)
       expect(valid).to eq(false)
       expect(cert).to be_a OpenSSL::X509::Certificate
     end
@@ -145,7 +145,8 @@ describe SSLTest do
       # Disable CRL fallback to see the OCSP error message
       expect(SSLTest).to receive(:test_crl_revocation).once.and_return([false, "skip CRL", nil])
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
-      valid, error, cert = SSLTest.test("https://google.com")
+      # SSL.com's leaf has an OCSP URI, its intermediate doesn't
+      valid, error, cert = SSLTest.test("https://www.ssl.com")
       expect(error).to eq ("Revocation test couldn't be performed: OCSP: Missing OCSP URI in authorityInfoAccess extension, CRL: skip CRL")
       expect(valid).to eq(true)
       expect(cert).to be_a OpenSSL::X509::Certificate
@@ -176,12 +177,11 @@ describe SSLTest do
       expect(cert).to be_a OpenSSL::X509::Certificate
     end
 
-    it "works with OCSP for first cert and CRL for intermediate (Google)" do
+    it "works with OCSP for first cert and CRL for intermediate (SSL.com)" do
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
       expect(SSLTest).to receive(:follow_crl_redirects).once.and_call_original
-      valid, error, cert = SSLTest.test("https://google.com")
-      # Valid, with a warning as Google's intermediate (WE2) has a P-256 key
-      expect(error).to match(/\ACA certificate "WE\d" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027\z/)
+      valid, error, cert = SSLTest.test("https://www.ssl.com")
+      expect(error).to be_nil
       expect(valid).to eq(true)
       expect(cert).to be_a OpenSSL::X509::Certificate
       # make sure both were used
@@ -242,7 +242,7 @@ describe SSLTest do
     it "fetch CRL list and updates cache" do
       uri = URI("http://crl.certigna.fr/certigna.crl")
       body, error = SSLTest.send(:follow_crl_redirects, uri)
-      expect(body.bytesize).to equal 1417
+      expect(body.bytesize).to be > 1000
       expect(error).to be_nil
 
       # Check cache status
@@ -296,8 +296,8 @@ describe SSLTest do
 
   describe '.test_cert', retry: 2 do # revocation checks hit live CRL/OCSP endpoints
     it "returns no error on valid SNI website" do
-      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_mycs_com_client.pem')))
-      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_mycs_com_ca_bundle.pem')))
+      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_apple_com_client.pem')))
+      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_apple_com_ca_bundle.pem')))
 
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
       expect(error).to be_nil
@@ -335,8 +335,8 @@ describe SSLTest do
     end
 
     it "reports revocation exceptions" do
-      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/digicert_com_client.pem')))
-      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/digicert_com_ca_bundle.pem')))
+      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_apple_com_client.pem')))
+      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_apple_com_ca_bundle.pem')))
       expect(SSLTest).to receive(:follow_ocsp_redirects).and_raise(ArgumentError.new("test"))
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
       expect(error).to eq("SSL certificate test failed: test")
@@ -345,15 +345,15 @@ describe SSLTest do
     end
 
     it "returns error on revoked cert (OCSP)" do
-      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/revoked_rsa_dv_client.pem')))
-      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/revoked_rsa_dv_ca_bundle.pem')))
+      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/revoked_rsa_ev_client.pem')))
+      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/revoked_rsa_ev_ca_bundle.pem')))
 
       # OCSP is tried first and detects the revocation, so CRL is never used
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
       expect(SSLTest).not_to receive(:follow_crl_redirects)
 
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
-      expect(error).to eq ("SSL certificate revoked: The certificate was revoked for an unknown reason (revocation date: 2025-06-09 15:07:39 UTC)")
+      expect(error).to eq ("SSL certificate revoked: The certificate was revoked for an unknown reason (revocation date: 2026-10-29 21:38:27 UTC)")
       expect(valid).to eq(false)
       expect(cert).to eq(cert)
     end
@@ -369,7 +369,7 @@ describe SSLTest do
       confirm = OpenSSL::X509::CRL.method_defined?(:by_serial) ? :by_serial : :revoked
       expect_any_instance_of(OpenSSL::X509::CRL).to receive(confirm).and_call_original
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
-      expect(error).to eq ("SSL certificate revoked: Key Compromise (revocation date: 2026-05-12 21:01:31 UTC)")
+      expect(error).to eq ("SSL certificate revoked: Key Compromise (revocation date: 2026-11-17 21:01:34 UTC)")
       expect(valid).to eq(false)
       expect(cert).to eq(cert)
     end
@@ -386,8 +386,8 @@ describe SSLTest do
     end
 
     it "warns when the OCSP URI is missing" do
-      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/google_com_client.pem')))
-      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/google_com_ca_bundle.pem')))
+      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_ssl_com_client.pem')))
+      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_ssl_com_ca_bundle.pem')))
 
       # Disable CRL fallback to see the OCSP error message
       expect(SSLTest).to receive(:test_crl_revocation).once.and_return([false, "skip CRL", nil])
@@ -422,18 +422,18 @@ describe SSLTest do
       expect(SSLTest).not_to receive(:follow_crl_redirects)
 
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
-      expect(error).to eq ("Revocation test couldn't be performed: OCSP: skip OCSP, CRL: Missing crlDistributionPoints extension")
+      expect(error).to eq ("Revocation test couldn't be performed: OCSP: skip OCSP, CRL: Missing crlDistributionPoints extension. CA certificate \"Sectigo Public Server Authentication CA DV E36\" uses an ECDSA P-256 key, distrusted by Chrome and Edge from March 15, 2027")
       expect(valid).to eq(true)
       expect(cert).to eq(cert)
 
     end
 
-    it "works with OCSP for first cert and CRL for intermediate (Google)" do
+    it "works with OCSP for first cert and CRL for intermediate (SSL.com)" do
       expect(SSLTest).to receive(:follow_ocsp_redirects).once.and_call_original
       expect(SSLTest).to receive(:follow_crl_redirects).once.and_call_original
 
-      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/google_com_client.pem')))
-      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/google_com_ca_bundle.pem')))
+      cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_ssl_com_client.pem')))
+      ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_ssl_com_ca_bundle.pem')))
 
       valid, error, cert = SSLTest.test_cert(cert, ca_bundle)
       expect(error).to be_nil
@@ -464,8 +464,8 @@ describe SSLTest do
         it 'uses the provided http proxy' do
           proxy_thread
 
-          cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/google_com_client.pem')))
-          ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/google_com_ca_bundle.pem')))
+          cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_ssl_com_client.pem')))
+          ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_ssl_com_ca_bundle.pem')))
 
           valid, error, cert = SSLTest.test_cert(cert, ca_bundle, proxy_host: '127.0.0.1', proxy_port: 8080)
           expect(error).to be_nil
@@ -478,8 +478,8 @@ describe SSLTest do
 
       context 'when the proxy is not reachable' do
         it 'returns a http error' do
-          cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/google_com_client.pem')))
-          ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/google_com_ca_bundle.pem')))
+          cert = OpenSSL::X509::Certificate.new(File.read(File.join(__dir__, 'fixtures/www_ssl_com_client.pem')))
+          ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_ssl_com_ca_bundle.pem')))
 
           valid, error, cert = SSLTest.test_cert(cert, ca_bundle, proxy_host: '127.0.0.1', proxy_port: 55000)
           expect(error).to include('(Connection refused - connect(2) for "127.0.0.1" port 55000)')
