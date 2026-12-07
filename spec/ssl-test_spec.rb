@@ -228,7 +228,7 @@ describe SSLTest do
       context 'when the proxy is not reachable' do
         it 'returns a http error' do
           valid, error, cert = SSLTest.test("https://updown.io", proxy_host: '127.0.0.1', proxy_port: 55000)
-          expect(error).to include('(Connection refused - connect(2) for "127.0.0.1" port 55000)')
+          expect(error).to match(/Connection refused - connect\(2\) for "?127\.0\.0\.1"?(:| port )55000/) # TruffleRuby formats it as 127.0.0.1:55000
           expect(valid).to be_nil
           expect(cert).to be_nil
         end
@@ -482,7 +482,7 @@ describe SSLTest do
           ca_bundle = OpenSSL::X509::Certificate.load(File.read(File.join(__dir__, 'fixtures/www_ssl_com_ca_bundle.pem')))
 
           valid, error, cert = SSLTest.test_cert(cert, ca_bundle, proxy_host: '127.0.0.1', proxy_port: 55000)
-          expect(error).to include('(Connection refused - connect(2) for "127.0.0.1" port 55000)')
+          expect(error).to match(/Connection refused - connect\(2\) for "?127\.0\.0\.1"?(:| port )55000/) # TruffleRuby formats it as 127.0.0.1:55000
           expect(valid).to be_nil
           expect(cert).to eq(cert)
         end
