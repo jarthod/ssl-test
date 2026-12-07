@@ -94,9 +94,10 @@ describe SSLTest do
     end
 
     it "stops on timeouts" do
-      valid, error, cert = SSLTest.test("https://updown.io", open_timeout: 0)
+      # TEST-NET-1 (RFC 5737), never routed: an IPv4 literal avoids TruffleRuby failing the AAAA attempt with ENETUNREACH on IPv6-less runners
+      valid, error, cert = SSLTest.test("https://192.0.2.1", open_timeout: 0.1)
       expect(error).to include("SSL certificate test failed")
-      expect(error).to match(/timeout/i)
+      expect(error).to match(/timeout|execution expired/i) # Timeout::Error message on MRI < 4
       expect(valid).to be_nil
       expect(cert).to be_nil
     end
