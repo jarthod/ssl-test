@@ -208,6 +208,7 @@ But also **revoked certs** like most browsers (not handled by `curl`)
 
 ## Changelog
 
+* 2.2.1 - 2026-12-22: Add support for "wss://" scheme
 * 2.2.0 - 2026-12-07: Warn (valid certificate with an error message) when the chain contains an ECDSA P-256 CA key, distrusted by Chrome and Edge from March 15, 2027 (https://blog.google/security/keeping-https-connections-safe-in-chrome/)
 * 2.1.2 - 2026-06-23: Add support for faster `CRL#by_serial` method I just added to OpenSSL (https://github.com/ruby/openssl/pull/1065)
 * 2.1.1 - 2026-06-21: Refactor CRL code to use newer OpenSSL `crl_uris` helper

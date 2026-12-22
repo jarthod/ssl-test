@@ -11,7 +11,7 @@ module SSLTest
   extend OCSP
   extend CRL
 
-  VERSION = -"2.2.0"
+  VERSION = -"2.2.1"
 
   # Prefix for all cache keys so SSLTest entries coexist cleanly inside a shared
   # cache (e.g. Rails.cache).
@@ -22,7 +22,7 @@ module SSLTest
       cert = failed_cert_reason = chain = nil
 
       uri = URI.parse(url)
-      return if uri.scheme != 'https' and uri.scheme != 'tcps'
+      return unless %w[https tcps wss].include?(uri.scheme)
 
       @logger&.info { "SSLTest #{url} started" }
       http = Net::HTTP.new(uri.host, uri.port, proxy_host, proxy_port)

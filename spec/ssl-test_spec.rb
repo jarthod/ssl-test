@@ -199,6 +199,13 @@ describe SSLTest do
       expect(cert).to be_a OpenSSL::X509::Certificate
     end
 
+    it "accepts wss scheme" do
+      valid, error, cert = SSLTest.test("wss://updown.io")
+      expect(error).to be_nil
+      expect(valid).to eq(true)
+      expect(cert).to be_a OpenSSL::X509::Certificate
+    end
+
     context 'when specifying a proxy' do
       context 'when the proxy is active' do
         let(:proxy_thread) do
